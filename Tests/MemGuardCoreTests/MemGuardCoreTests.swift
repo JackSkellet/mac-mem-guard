@@ -170,4 +170,71 @@ struct MemGuardCoreTests {
         #expect(mem.effectivePressure == .warning)
         #expect(mem.freePercent == 16)
     }
+
+    @Test("WebKit WebContent is classified as an app WebView, not a bloated system daemon")
+    func webKitWebContentDoesNotTriggerDaemonBloat() {
+        let now = Date()
+        let mem = SystemMemorySnapshot(
+            timestamp: now,
+            totalBytes: 24 * 1_073_741_824,
+            pageSize: 16_384,
+            freeBytes: 2 * 1_073_741_824,
+            activeBytes: 11 * 1_073_741_824,
+            inactiveBytes: 7 * 1_073_741_824,
+            wiredBytes: 3 * 1_073_741_824,
+            compressedBytes: 2 * 1_073_741_824,
+            compressedUncompressedBytes: 4 * 1_073_741_824,
+            speculativeBytes: 0,
+            purgeableBytes: 0,
+            swapTotalBytes: 1_073_741_824,
+            swapUsedBytes: 3 * 1_048_576,
+            compressions: 0,
+            decompressions: 0,
+            swapins: 0,
+            swapouts: 0,
+            uptimeSeconds: 3600,
+            loadAverage1m: 2.0,
+            loadAverage5m: 2.0,
+            loadAverage15m: 2.0,
+            kernelPressure: .normal
+        )
+        #expect(mem.effectivePressure == .normal)
+
+        let webContent = ProcessSample(
+            pid: 42665,
+            ppid: 1,
+            uid: 501,
+            name: "com.apple.WebKit.WebContent",
+            path: "/System/Volumes/Preboot/Cryptexes/OS/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+            bundleName: nil,
+            groupName: ProcessInspector.classifyGroupName(
+                name: "com.apple.WebKit.WebContent",
+                path: "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+                bundleName: nil
+            ),
+            footprintBytes: 2_900 * 1_048_576,
+            residentBytes: 2_500 * 1_048_576,
+            cpuSeconds: 30,
+            cpuPercent: 5.0,
+            idleWakeupsTotal: 5_000,
+            idleWakeupsPerSecond: 40.0,
+            startTime: now.addingTimeInterval(-120),
+            isSystemOwned: false
+        )
+
+        let analyzer = HygieneAnalyzer()
+        let snap = analyzer.analyze(
+            memory: mem,
+            processes: [webContent],
+            userLaunchdPids: [],
+            stuckSleepAssertions: [],
+            systemExtensions: SystemExtensionSummary(),
+            config: .default,
+            daemonPid: nil,
+            now: now
+        )
+        #expect(snap.alerts.isEmpty)
+        #expect(snap.appGroups.first?.isSystemDaemon == false)
+        #expect(snap.appGroups.first?.name == "WebKit WebView")
+    }
 }

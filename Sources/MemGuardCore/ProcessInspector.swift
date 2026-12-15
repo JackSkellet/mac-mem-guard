@@ -199,6 +199,9 @@ public final class ProcessInspector {
         if lowerName == "siri ai" || lowerPath.contains("/siri ai.app") {
             return "Siri AI"
         }
+        if lowerName.hasPrefix("com.apple.webkit.") || lowerPath.contains("/webkit.framework/") {
+            return "WebKit WebView"
+        }
         if lowerName == "finder" || lowerPath.contains("/finder.app") {
             return "Finder"
         }

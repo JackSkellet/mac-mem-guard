@@ -2,6 +2,7 @@ import Foundation
 
 public final class HygieneAnalyzer {
     private var history: [String: [ProcessHistoryPoint]]
+    private var sustainedHighWakeupCounts: [Int32: Int] = [:]
     private let maxHistoryWindowSeconds: TimeInterval = 48 * 3600
     private let maxPointsPerGroup: Int = 720
     private let minSampleSpacingSeconds: TimeInterval = 60
@@ -53,10 +54,16 @@ public final class HygieneAnalyzer {
             let lowerGroup = group.lowercased()
             let isProtected = protectedSet.contains(lowerGroup) ||
                 members.contains(where: { protectedSet.contains($0.name.lowercased()) })
-            let isSystemDaemon = primary.isSystemOwned ||
+            let isAppHostedXPC = lowerGroup == "webkit webview" ||
+                primary.path.contains("/WebKit.framework/") ||
+                primary.name.hasPrefix("com.apple.WebKit.") ||
+                primary.path.contains(".xpc/")
+            let isSystemDaemon = !isAppHostedXPC && (
+                primary.isSystemOwned ||
                 primary.path.hasPrefix("/System/") ||
                 primary.path.hasPrefix("/usr/") ||
                 config.knownRootDaemons[group] != nil
+            )
 
             let rootLabel = config.knownRootDaemons[group]
             let remediation: RemediationKind
@@ -237,8 +244,19 @@ public final class HygieneAnalyzer {
             )
         }
 
-        // High wakeup non-system processes
-        for proc in topWakeups where !proc.isSystemOwned && proc.idleWakeupsPerSecond >= config.highWakeupThresholdPerSecond {
+        // High wakeup non-system processes (require 3 consecutive elevated samples to avoid transient burst noise)
+        let activePids = Set(processes.map(\.pid))
+        for pid in Array(sustainedHighWakeupCounts.keys) where !activePids.contains(pid) {
+            sustainedHighWakeupCounts.removeValue(forKey: pid)
+        }
+        for proc in processes {
+            if !proc.isSystemOwned && proc.idleWakeupsPerSecond >= config.highWakeupThresholdPerSecond {
+                sustainedHighWakeupCounts[proc.pid, default: 0] += 1
+            } else {
+                sustainedHighWakeupCounts.removeValue(forKey: proc.pid)
+            }
+        }
+        for proc in topWakeups where !proc.isSystemOwned && (sustainedHighWakeupCounts[proc.pid] ?? 0) >= 3 {
             if orphans.contains(where: { $0.pid == proc.pid }) { continue }
             if protectedSet.contains(proc.name.lowercased()) { continue }
             healthPenalty += 5
@@ -247,7 +265,7 @@ public final class HygieneAnalyzer {
                     id: "wakeups-\(proc.pid)",
                     kind: .highWakeups,
                     severity: .warning,
-                    title: "High idle wakeups: \(proc.name) (\(Int(proc.idleWakeupsPerSecond))/s)",
+                    title: "Sustained high wakeups: \(proc.name) (\(Int(proc.idleWakeupsPerSecond))/s)",
                     detail: "Frequent CPU wakeups increase latency and battery drain.",
                     targetPid: proc.pid,
                     targetName: proc.name,

@@ -140,15 +140,16 @@ public struct SystemMemorySnapshot: Codable, Equatable, Sendable {
         return Int((Double(clamped) / Double(totalBytes)) * 100.0)
     }
 
-    /// Effective pressure combining kernel notification + heuristic thresholds.
+    /// Effective pressure combining kernel notification + realistic macOS thresholds.
+    /// macOS intentionally keeps RAM populated; low free % alone without swap or heavy compression is normal.
     public var effectivePressure: MemoryPressureLevel {
         if kernelPressure == .critical { return .critical }
         let swapGiB = Double(swapUsedBytes) / 1_073_741_824.0
         let compressorRatio = totalBytes > 0 ? Double(compressedBytes) / Double(totalBytes) : 0
-        if freePercent <= 15 || swapGiB >= 4.0 || compressorRatio >= 0.35 {
+        if freePercent <= 10 || swapGiB >= 4.0 || compressorRatio >= 0.40 {
             return .critical
         }
-        if kernelPressure == .warning || freePercent <= 35 || swapGiB >= 1.5 || compressorRatio >= 0.22 {
+        if kernelPressure == .warning || freePercent <= 20 || swapGiB >= 1.5 || (compressorRatio >= 0.30 && freePercent <= 28) {
             return .warning
         }
         return .normal
@@ -461,10 +462,10 @@ public struct MemGuardConfig: Codable, Equatable, Sendable {
         autoRecycleSafeUserDaemons: false,
         autoTerminateOrphans: false,
         swapWarningMB: 1536,
-        daemonBloatThresholdMB: 600,
-        leakSlopeThresholdMBPerHour: 20.0,
+        daemonBloatThresholdMB: 900,
+        leakSlopeThresholdMBPerHour: 25.0,
         orphanMinAgeMinutes: 60,
-        highWakeupThresholdPerSecond: 250.0,
+        highWakeupThresholdPerSecond: 400.0,
         stuckAssertionHours: 6.0,
         rebootUptimeDaysThreshold: 14.0,
         devModeApps: [
