@@ -344,4 +344,106 @@ struct MemGuardCoreTests {
         #expect(snap.appGroups.allSatisfy { $0.isProtected && $0.remediation == .none })
         #expect(ActionEngine().isProtected(processName: "MyHeavyApp", config: cfg))
     }
+
+    @Test("Non-critical pressure warning downgrades to info while a heavy ignored app runs, but critical still alerts")
+    func pressureWarningQuietWhileHeavyIgnoredAppRuns() {
+        let now = Date()
+        var cfg = MemGuardConfig.default
+        cfg.ignoredProcesses = ["Heavy3DApp"]
+        cfg.suppressPressureAlertsWhenIgnoredAppActive = true
+
+        let heavyProc = ProcessSample(
+            pid: 9100,
+            ppid: 1,
+            uid: 501,
+            name: "Heavy3DApp",
+            path: "/Applications/Heavy3DApp.app/Contents/MacOS/Heavy3DApp",
+            bundleName: "Heavy3DApp",
+            groupName: "Heavy3DApp",
+            footprintBytes: 3_000 * 1_048_576,
+            residentBytes: 2_800 * 1_048_576,
+            cpuSeconds: 50,
+            cpuPercent: 10,
+            idleWakeupsTotal: 1_000,
+            idleWakeupsPerSecond: 10,
+            startTime: now.addingTimeInterval(-300),
+            isSystemOwned: false
+        )
+
+        let warningMem = SystemMemorySnapshot(
+            timestamp: now,
+            totalBytes: 24 * 1_073_741_824,
+            pageSize: 16_384,
+            freeBytes: 1 * 1_073_741_824,
+            activeBytes: 14 * 1_073_741_824,
+            inactiveBytes: 3 * 1_073_741_824,
+            wiredBytes: 3 * 1_073_741_824,
+            compressedBytes: 3 * 1_073_741_824,
+            compressedUncompressedBytes: 6 * 1_073_741_824,
+            speculativeBytes: 0,
+            purgeableBytes: 0,
+            swapTotalBytes: 2 * 1_073_741_824,
+            swapUsedBytes: 512 * 1_048_576,
+            compressions: 0,
+            decompressions: 0,
+            swapins: 0,
+            swapouts: 0,
+            uptimeSeconds: 3600,
+            loadAverage1m: 2.0,
+            loadAverage5m: 2.0,
+            loadAverage15m: 2.0,
+            kernelPressure: .normal
+        )
+
+        let analyzer = HygieneAnalyzer()
+        let warnSnap = analyzer.analyze(
+            memory: warningMem,
+            processes: [heavyProc],
+            userLaunchdPids: [],
+            stuckSleepAssertions: [],
+            systemExtensions: SystemExtensionSummary(),
+            config: cfg,
+            daemonPid: nil,
+            now: now
+        )
+        let warnAlert = warnSnap.alerts.first(where: { $0.kind == .memoryPressure })
+        #expect(warnAlert?.severity == .info)
+
+        let criticalMem = SystemMemorySnapshot(
+            timestamp: now,
+            totalBytes: 24 * 1_073_741_824,
+            pageSize: 16_384,
+            freeBytes: 512 * 1_048_576,
+            activeBytes: 16 * 1_073_741_824,
+            inactiveBytes: 1 * 1_073_741_824,
+            wiredBytes: 3 * 1_073_741_824,
+            compressedBytes: 3_500 * 1_048_576,
+            compressedUncompressedBytes: 7 * 1_073_741_824,
+            speculativeBytes: 0,
+            purgeableBytes: 0,
+            swapTotalBytes: 6 * 1_073_741_824,
+            swapUsedBytes: 4_500 * 1_048_576,
+            compressions: 0,
+            decompressions: 0,
+            swapins: 0,
+            swapouts: 0,
+            uptimeSeconds: 3600,
+            loadAverage1m: 4.0,
+            loadAverage5m: 4.0,
+            loadAverage15m: 4.0,
+            kernelPressure: .critical
+        )
+        let critSnap = analyzer.analyze(
+            memory: criticalMem,
+            processes: [heavyProc],
+            userLaunchdPids: [],
+            stuckSleepAssertions: [],
+            systemExtensions: SystemExtensionSummary(),
+            config: cfg,
+            daemonPid: nil,
+            now: now
+        )
+        let critAlert = critSnap.alerts.first(where: { $0.kind == .memoryPressure })
+        #expect(critAlert?.severity == .critical)
+    }
 }

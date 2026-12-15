@@ -61,6 +61,8 @@ struct SettingsTabView: View {
                 .font(.subheadline.weight(.semibold))
             Toggle("Send macOS notifications for alerts", isOn: $vm.config.notifyEnabled)
                 .font(.caption)
+            Toggle("Quiet pressure warnings while ignored heavy apps run", isOn: $vm.config.suppressPressureAlertsWhenIgnoredAppActive)
+                .font(.caption)
             Toggle("Auto-recycle safe user daemons when bloated", isOn: $vm.config.autoRecycleSafeUserDaemons)
                 .font(.caption)
             Toggle("Auto-stop confirmed orphaned dev helpers", isOn: $vm.config.autoTerminateOrphans)

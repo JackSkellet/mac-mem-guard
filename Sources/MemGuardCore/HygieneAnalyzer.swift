@@ -137,6 +137,14 @@ public final class HygieneAnalyzer {
         var rebootReasons: [String] = []
         var healthPenalty = 0
 
+        let heavyIgnoredAppActive = config.suppressPressureAlertsWhenIgnoredAppActive &&
+            !ignoredPatterns.isEmpty &&
+            appGroups.contains { group in
+                guard group.footprintBytes >= 512 * 1_048_576 else { return false }
+                return isIgnored(group.name) ||
+                    (grouped[group.name]?.contains(where: { isIgnored($0.name) || isIgnored($0.path) }) ?? false)
+            }
+
         let pressure = memory.effectivePressure
         if pressure == .critical {
             healthPenalty += 35
@@ -151,14 +159,16 @@ public final class HygieneAnalyzer {
                 )
             )
         } else if pressure == .warning {
-            healthPenalty += 15
+            healthPenalty += heavyIgnoredAppActive ? 5 : 15
             alerts.append(
                 HygieneAlert(
                     id: "memory-pressure-warning",
                     kind: .memoryPressure,
-                    severity: .warning,
+                    severity: heavyIgnoredAppActive ? .info : .warning,
                     title: "Elevated memory pressure (\(memory.freePercent)% free)",
-                    detail: "Compressor uses \(ByteFormat.format(memory.compressedBytes)); swap is \(ByteFormat.format(memory.swapUsedBytes)).",
+                    detail: heavyIgnoredAppActive
+                        ? "Compressor uses \(ByteFormat.format(memory.compressedBytes)); swap is \(ByteFormat.format(memory.swapUsedBytes)) (quiet while an ignored heavy app is active)."
+                        : "Compressor uses \(ByteFormat.format(memory.compressedBytes)); swap is \(ByteFormat.format(memory.swapUsedBytes)).",
                     remediation: .enableDevMode
                 )
             )

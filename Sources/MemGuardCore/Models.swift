@@ -441,6 +441,7 @@ public struct MemGuardConfig: Codable, Equatable, Sendable {
     public var notificationCooldownMinutes: Int
     public var autoRecycleSafeUserDaemons: Bool
     public var autoTerminateOrphans: Bool
+    public var suppressPressureAlertsWhenIgnoredAppActive: Bool
     public var swapWarningMB: Int
     public var daemonBloatThresholdMB: Int
     public var leakSlopeThresholdMBPerHour: Double
@@ -464,6 +465,7 @@ public struct MemGuardConfig: Codable, Equatable, Sendable {
         notificationCooldownMinutes = try c.decodeIfPresent(Int.self, forKey: .notificationCooldownMinutes) ?? d.notificationCooldownMinutes
         autoRecycleSafeUserDaemons = try c.decodeIfPresent(Bool.self, forKey: .autoRecycleSafeUserDaemons) ?? d.autoRecycleSafeUserDaemons
         autoTerminateOrphans = try c.decodeIfPresent(Bool.self, forKey: .autoTerminateOrphans) ?? d.autoTerminateOrphans
+        suppressPressureAlertsWhenIgnoredAppActive = try c.decodeIfPresent(Bool.self, forKey: .suppressPressureAlertsWhenIgnoredAppActive) ?? d.suppressPressureAlertsWhenIgnoredAppActive
         swapWarningMB = try c.decodeIfPresent(Int.self, forKey: .swapWarningMB) ?? d.swapWarningMB
         daemonBloatThresholdMB = try c.decodeIfPresent(Int.self, forKey: .daemonBloatThresholdMB) ?? d.daemonBloatThresholdMB
         leakSlopeThresholdMBPerHour = try c.decodeIfPresent(Double.self, forKey: .leakSlopeThresholdMBPerHour) ?? d.leakSlopeThresholdMBPerHour
@@ -486,6 +488,7 @@ public struct MemGuardConfig: Codable, Equatable, Sendable {
         notificationCooldownMinutes: Int,
         autoRecycleSafeUserDaemons: Bool,
         autoTerminateOrphans: Bool,
+        suppressPressureAlertsWhenIgnoredAppActive: Bool,
         swapWarningMB: Int,
         daemonBloatThresholdMB: Int,
         leakSlopeThresholdMBPerHour: Double,
@@ -506,6 +509,7 @@ public struct MemGuardConfig: Codable, Equatable, Sendable {
         self.notificationCooldownMinutes = notificationCooldownMinutes
         self.autoRecycleSafeUserDaemons = autoRecycleSafeUserDaemons
         self.autoTerminateOrphans = autoTerminateOrphans
+        self.suppressPressureAlertsWhenIgnoredAppActive = suppressPressureAlertsWhenIgnoredAppActive
         self.swapWarningMB = swapWarningMB
         self.daemonBloatThresholdMB = daemonBloatThresholdMB
         self.leakSlopeThresholdMBPerHour = leakSlopeThresholdMBPerHour
@@ -528,7 +532,8 @@ public struct MemGuardConfig: Codable, Equatable, Sendable {
         notificationCooldownMinutes: 45,
         autoRecycleSafeUserDaemons: false,
         autoTerminateOrphans: false,
-        swapWarningMB: 1536,
+        suppressPressureAlertsWhenIgnoredAppActive: true,
+        swapWarningMB: 2048,
         daemonBloatThresholdMB: 900,
         leakSlopeThresholdMBPerHour: 25.0,
         orphanMinAgeMinutes: 60,

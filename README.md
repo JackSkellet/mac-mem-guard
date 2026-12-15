@@ -94,6 +94,7 @@ You can configure thresholds, Dev Mode apps, and optional automation directly in
 
 - `devModeApps`: App names gracefully quit when toggling Dev Mode on (and relaunched when toggling off).
 - `ignoredProcesses`: Process, app, or path substrings to completely ignore for alerts and protect from actions (useful for heavy creative/3D/dev workloads you never want MacMemGuard to alert on).
+- `suppressPressureAlertsWhenIgnoredAppActive`: When `true` (default), downgrades non-critical memory-pressure warnings to quiet info entries while a heavy ignored app (`≥ 512 MB`) is running; critical pressure and high swap still alert normally.
 - `protectedProcessNames`: Additional process names MacMemGuard will never offer to terminate.
 - `safeRecycleUserProcesses`: User-owned services that can be safely recycled via `SIGTERM` if bloated.
 - `orphanPatternSubstrings`: Path or name substrings used to identify detached background dev/helper processes (`PPID = 1`).
