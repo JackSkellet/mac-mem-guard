@@ -449,10 +449,77 @@ public struct MemGuardConfig: Codable, Equatable, Sendable {
     public var stuckAssertionHours: Double
     public var rebootUptimeDaysThreshold: Double
     public var devModeApps: [String]
+    public var ignoredProcesses: [String]
     public var protectedProcessNames: [String]
     public var safeRecycleUserProcesses: [String]
     public var orphanPatternSubstrings: [String]
     public var knownRootDaemons: [String: String]
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = MemGuardConfig.default
+        pollIntervalSeconds = try c.decodeIfPresent(Int.self, forKey: .pollIntervalSeconds) ?? d.pollIntervalSeconds
+        slowProbeIntervalSeconds = try c.decodeIfPresent(Int.self, forKey: .slowProbeIntervalSeconds) ?? d.slowProbeIntervalSeconds
+        notifyEnabled = try c.decodeIfPresent(Bool.self, forKey: .notifyEnabled) ?? d.notifyEnabled
+        notificationCooldownMinutes = try c.decodeIfPresent(Int.self, forKey: .notificationCooldownMinutes) ?? d.notificationCooldownMinutes
+        autoRecycleSafeUserDaemons = try c.decodeIfPresent(Bool.self, forKey: .autoRecycleSafeUserDaemons) ?? d.autoRecycleSafeUserDaemons
+        autoTerminateOrphans = try c.decodeIfPresent(Bool.self, forKey: .autoTerminateOrphans) ?? d.autoTerminateOrphans
+        swapWarningMB = try c.decodeIfPresent(Int.self, forKey: .swapWarningMB) ?? d.swapWarningMB
+        daemonBloatThresholdMB = try c.decodeIfPresent(Int.self, forKey: .daemonBloatThresholdMB) ?? d.daemonBloatThresholdMB
+        leakSlopeThresholdMBPerHour = try c.decodeIfPresent(Double.self, forKey: .leakSlopeThresholdMBPerHour) ?? d.leakSlopeThresholdMBPerHour
+        orphanMinAgeMinutes = try c.decodeIfPresent(Int.self, forKey: .orphanMinAgeMinutes) ?? d.orphanMinAgeMinutes
+        highWakeupThresholdPerSecond = try c.decodeIfPresent(Double.self, forKey: .highWakeupThresholdPerSecond) ?? d.highWakeupThresholdPerSecond
+        stuckAssertionHours = try c.decodeIfPresent(Double.self, forKey: .stuckAssertionHours) ?? d.stuckAssertionHours
+        rebootUptimeDaysThreshold = try c.decodeIfPresent(Double.self, forKey: .rebootUptimeDaysThreshold) ?? d.rebootUptimeDaysThreshold
+        devModeApps = try c.decodeIfPresent([String].self, forKey: .devModeApps) ?? d.devModeApps
+        ignoredProcesses = try c.decodeIfPresent([String].self, forKey: .ignoredProcesses) ?? d.ignoredProcesses
+        protectedProcessNames = try c.decodeIfPresent([String].self, forKey: .protectedProcessNames) ?? d.protectedProcessNames
+        safeRecycleUserProcesses = try c.decodeIfPresent([String].self, forKey: .safeRecycleUserProcesses) ?? d.safeRecycleUserProcesses
+        orphanPatternSubstrings = try c.decodeIfPresent([String].self, forKey: .orphanPatternSubstrings) ?? d.orphanPatternSubstrings
+        knownRootDaemons = try c.decodeIfPresent([String: String].self, forKey: .knownRootDaemons) ?? d.knownRootDaemons
+    }
+
+    public init(
+        pollIntervalSeconds: Int,
+        slowProbeIntervalSeconds: Int,
+        notifyEnabled: Bool,
+        notificationCooldownMinutes: Int,
+        autoRecycleSafeUserDaemons: Bool,
+        autoTerminateOrphans: Bool,
+        swapWarningMB: Int,
+        daemonBloatThresholdMB: Int,
+        leakSlopeThresholdMBPerHour: Double,
+        orphanMinAgeMinutes: Int,
+        highWakeupThresholdPerSecond: Double,
+        stuckAssertionHours: Double,
+        rebootUptimeDaysThreshold: Double,
+        devModeApps: [String],
+        ignoredProcesses: [String],
+        protectedProcessNames: [String],
+        safeRecycleUserProcesses: [String],
+        orphanPatternSubstrings: [String],
+        knownRootDaemons: [String: String]
+    ) {
+        self.pollIntervalSeconds = pollIntervalSeconds
+        self.slowProbeIntervalSeconds = slowProbeIntervalSeconds
+        self.notifyEnabled = notifyEnabled
+        self.notificationCooldownMinutes = notificationCooldownMinutes
+        self.autoRecycleSafeUserDaemons = autoRecycleSafeUserDaemons
+        self.autoTerminateOrphans = autoTerminateOrphans
+        self.swapWarningMB = swapWarningMB
+        self.daemonBloatThresholdMB = daemonBloatThresholdMB
+        self.leakSlopeThresholdMBPerHour = leakSlopeThresholdMBPerHour
+        self.orphanMinAgeMinutes = orphanMinAgeMinutes
+        self.highWakeupThresholdPerSecond = highWakeupThresholdPerSecond
+        self.stuckAssertionHours = stuckAssertionHours
+        self.rebootUptimeDaysThreshold = rebootUptimeDaysThreshold
+        self.devModeApps = devModeApps
+        self.ignoredProcesses = ignoredProcesses
+        self.protectedProcessNames = protectedProcessNames
+        self.safeRecycleUserProcesses = safeRecycleUserProcesses
+        self.orphanPatternSubstrings = orphanPatternSubstrings
+        self.knownRootDaemons = knownRootDaemons
+    }
 
     public static let `default` = MemGuardConfig(
         pollIntervalSeconds: 10,
@@ -477,6 +544,7 @@ public struct MemGuardConfig: Codable, Equatable, Sendable {
             "Slack",
             "Discord"
         ],
+        ignoredProcesses: [],
         protectedProcessNames: [
             "kernel_task",
             "launchd",

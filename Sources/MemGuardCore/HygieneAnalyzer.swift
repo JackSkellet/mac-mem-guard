@@ -33,6 +33,14 @@ public final class HygieneAnalyzer {
 
         let protectedSet = Set(config.protectedProcessNames.map { $0.lowercased() })
         let safeRecycleSet = Set(config.safeRecycleUserProcesses.map { $0.lowercased() })
+        let ignoredPatterns = config.ignoredProcesses
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .filter { !$0.isEmpty }
+
+        func isIgnored(_ text: String) -> Bool {
+            let lower = text.lowercased()
+            return ignoredPatterns.contains { lower.contains($0) }
+        }
 
         // Update history for significant groups (>= 50 MB)
         for (group, members) in grouped {
@@ -52,7 +60,10 @@ public final class HygieneAnalyzer {
             guard let primary = members.max(by: { $0.footprintBytes < $1.footprintBytes }) else { continue }
 
             let lowerGroup = group.lowercased()
-            let isProtected = protectedSet.contains(lowerGroup) ||
+            let groupIgnored = isIgnored(group) ||
+                members.contains(where: { isIgnored($0.name) || isIgnored($0.path) })
+            let isProtected = groupIgnored ||
+                protectedSet.contains(lowerGroup) ||
                 members.contains(where: { protectedSet.contains($0.name.lowercased()) })
             let isAppHostedXPC = lowerGroup == "webkit webview" ||
                 primary.path.contains("/WebKit.framework/") ||
@@ -171,6 +182,10 @@ public final class HygieneAnalyzer {
         // Daemon bloat & leak alerts
         let bloatThresholdBytes = UInt64(config.daemonBloatThresholdMB) * 1_048_576
         for group in appGroups.prefix(25) {
+            if isIgnored(group.name) ||
+               (grouped[group.name]?.contains(where: { isIgnored($0.name) || isIgnored($0.path) }) ?? false) {
+                continue
+            }
             if let slope = group.growthMBPerHour,
                slope >= config.leakSlopeThresholdMBPerHour,
                group.footprintBytes >= 250 * 1_048_576 {
@@ -259,6 +274,7 @@ public final class HygieneAnalyzer {
         for proc in topWakeups where !proc.isSystemOwned && (sustainedHighWakeupCounts[proc.pid] ?? 0) >= 3 {
             if orphans.contains(where: { $0.pid == proc.pid }) { continue }
             if protectedSet.contains(proc.name.lowercased()) { continue }
+            if isIgnored(proc.name) || isIgnored(proc.groupName) || isIgnored(proc.path) { continue }
             healthPenalty += 5
             alerts.append(
                 HygieneAlert(
@@ -275,7 +291,7 @@ public final class HygieneAnalyzer {
         }
 
         // Stuck sleep assertions
-        for assertion in stuckSleepAssertions {
+        for assertion in stuckSleepAssertions where !isIgnored(assertion.processName) && !isIgnored(assertion.name) {
             healthPenalty += 8
             alerts.append(
                 HygieneAlert(
@@ -364,6 +380,9 @@ public final class HygieneAnalyzer {
         now: Date = Date()
     ) -> [OrphanFinding] {
         let protectedSet = Set(config.protectedProcessNames.map { $0.lowercased() })
+        let ignoredPatterns = config.ignoredProcesses
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .filter { !$0.isEmpty }
         let patterns = config.orphanPatternSubstrings.map { $0.lowercased() }
         let minAge = TimeInterval(config.orphanMinAgeMinutes * 60)
 
@@ -373,13 +392,17 @@ public final class HygieneAnalyzer {
             guard p.ppid == 1 else { continue }
             guard !userLaunchdPids.contains(p.pid) else { continue }
             guard !protectedSet.contains(p.name.lowercased()) else { continue }
+            let lowerPath = p.path.lowercased()
+            let lowerName = p.name.lowercased()
+            let lowerGroup = p.groupName.lowercased()
+            if ignoredPatterns.contains(where: { lowerName.contains($0) || lowerPath.contains($0) || lowerGroup.contains($0) }) {
+                continue
+            }
             // Skip standard macOS apps & system helpers
             if p.path.hasPrefix("/System/") || p.path.hasPrefix("/usr/") { continue }
             if p.path.hasPrefix("/Applications/") && p.bundleName != nil { continue }
 
             let age = p.ageSeconds(relativeTo: now)
-            let lowerPath = p.path.lowercased()
-            let lowerName = p.name.lowercased()
 
             let matchesPattern = patterns.contains { pat in
                 lowerPath.contains(pat) || lowerName.contains(pat)

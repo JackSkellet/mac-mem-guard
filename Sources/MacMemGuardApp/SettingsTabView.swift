@@ -10,6 +10,7 @@ struct SettingsTabView: View {
                 daemonCard
                 automationCard
                 thresholdsCard
+                ignoredProcessesCard
                 devModeAppsCard
                 filesCard
             }
@@ -92,6 +93,47 @@ struct SettingsTabView: View {
                     vm.saveConfig()
                 }
                 .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+            }
+        }
+        .padding(10)
+        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private var ignoredProcessesCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Ignored Apps & Processes")
+                .font(.subheadline.weight(.semibold))
+            Text("Matching apps/processes are protected and never trigger leak, orphan, or wakeup alerts.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+
+            ForEach(vm.config.ignoredProcesses, id: \.self) { item in
+                HStack {
+                    Text(item).font(.caption)
+                    Spacer()
+                    Button {
+                        vm.config.ignoredProcesses.removeAll { $0 == item }
+                        vm.saveConfig()
+                    } label: {
+                        Image(systemName: "minus.circle")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            HStack {
+                TextField("Add process/app name", text: $vm.newIgnoredProcess)
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+                Button("Add") {
+                    let trimmed = vm.newIgnoredProcess.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty, !vm.config.ignoredProcesses.contains(trimmed) else { return }
+                    vm.config.ignoredProcesses.append(trimmed)
+                    vm.newIgnoredProcess = ""
+                    vm.saveConfig()
+                }
                 .controlSize(.small)
             }
         }

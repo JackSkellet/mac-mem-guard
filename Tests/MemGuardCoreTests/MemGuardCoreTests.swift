@@ -237,4 +237,111 @@ struct MemGuardCoreTests {
         #expect(snap.appGroups.first?.isSystemDaemon == false)
         #expect(snap.appGroups.first?.name == "WebKit WebView")
     }
+
+    @Test("Ignored processes are protected and never trigger leak, orphan, or wakeup alerts")
+    func ignoredProcessesSuppressAllAlerts() {
+        let now = Date()
+        let base = now.addingTimeInterval(-3 * 3600)
+        var cfg = MemGuardConfig.default
+        cfg.ignoredProcesses = ["MyHeavyApp", "custom-helper"]
+
+        // Seed leak history that would otherwise trigger a leak alert
+        let history: [String: [ProcessHistoryPoint]] = [
+            "MyHeavyApp": (0..<6).map { i in
+                ProcessHistoryPoint(
+                    timestamp: base.addingTimeInterval(Double(i) * 1800),
+                    footprintBytes: UInt64((500 + i * 100) * 1_048_576)
+                )
+            }
+        ]
+        let analyzer = HygieneAnalyzer(initialHistory: history)
+        let mem = SystemMemorySnapshot(
+            timestamp: now,
+            totalBytes: 24 * 1_073_741_824,
+            pageSize: 16_384,
+            freeBytes: 8 * 1_073_741_824,
+            activeBytes: 8 * 1_073_741_824,
+            inactiveBytes: 4 * 1_073_741_824,
+            wiredBytes: 2 * 1_073_741_824,
+            compressedBytes: 1 * 1_073_741_824,
+            compressedUncompressedBytes: 2 * 1_073_741_824,
+            speculativeBytes: 0,
+            purgeableBytes: 0,
+            swapTotalBytes: 1_073_741_824,
+            swapUsedBytes: 0,
+            compressions: 0,
+            decompressions: 0,
+            swapins: 0,
+            swapouts: 0,
+            uptimeSeconds: 3600,
+            loadAverage1m: 1.0,
+            loadAverage5m: 1.0,
+            loadAverage15m: 1.0,
+            kernelPressure: .normal
+        )
+
+        let heavyApp = ProcessSample(
+            pid: 9001,
+            ppid: 1,
+            uid: 501,
+            name: "MyHeavyApp",
+            path: "/Applications/MyHeavyApp.app/Contents/MacOS/MyHeavyApp",
+            bundleName: "MyHeavyApp",
+            groupName: "MyHeavyApp",
+            footprintBytes: 1_200 * 1_048_576,
+            residentBytes: 1_000 * 1_048_576,
+            cpuSeconds: 200,
+            cpuPercent: 25.0,
+            idleWakeupsTotal: 1_000_000,
+            idleWakeupsPerSecond: 900.0,
+            startTime: base,
+            isSystemOwned: false
+        )
+        let helper = ProcessSample(
+            pid: 9002,
+            ppid: 1,
+            uid: 501,
+            name: "custom-helper",
+            path: "/Users/test/.local/bin/custom-helper-bridge",
+            bundleName: nil,
+            groupName: "custom-helper",
+            footprintBytes: 300 * 1_048_576,
+            residentBytes: 200 * 1_048_576,
+            cpuSeconds: 50,
+            cpuPercent: 5.0,
+            idleWakeupsTotal: 500_000,
+            idleWakeupsPerSecond: 600.0,
+            startTime: base,
+            isSystemOwned: false
+        )
+
+        var snap = analyzer.analyze(
+            memory: mem,
+            processes: [heavyApp, helper],
+            userLaunchdPids: [],
+            stuckSleepAssertions: [],
+            systemExtensions: SystemExtensionSummary(),
+            config: cfg,
+            daemonPid: nil,
+            now: now
+        )
+        // Run 3 samples to ensure even sustained wakeups remain suppressed
+        for step in 1...2 {
+            snap = analyzer.analyze(
+                memory: mem,
+                processes: [heavyApp, helper],
+                userLaunchdPids: [],
+                stuckSleepAssertions: [],
+                systemExtensions: SystemExtensionSummary(),
+                config: cfg,
+                daemonPid: nil,
+                now: now.addingTimeInterval(Double(step) * 10)
+            )
+        }
+
+        #expect(snap.alerts.isEmpty)
+        #expect(snap.orphans.isEmpty)
+        #expect(snap.appGroups.allSatisfy { $0.isProtected && $0.remediation == .none })
+        #expect(ActionEngine().isProtected(processName: "MyHeavyApp", config: cfg))
+    }
 }

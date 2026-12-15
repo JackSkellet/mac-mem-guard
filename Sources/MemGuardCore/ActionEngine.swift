@@ -44,7 +44,11 @@ public final class ActionEngine {
             "macmemguard", "memguardd"
         ]
         if hardcoded.contains(lower) { return true }
-        return config.protectedProcessNames.contains { $0.lowercased() == lower }
+        if config.protectedProcessNames.contains(where: { $0.lowercased() == lower }) { return true }
+        return config.ignoredProcesses.contains { pattern in
+            let p = pattern.lowercased()
+            return !p.isEmpty && lower.contains(p)
+        }
     }
 
     /// Gracefully terminates a user-owned process (`SIGTERM`). Never touches protected or root processes.

@@ -17,6 +17,7 @@ final class MemGuardViewModel: ObservableObject {
     @Published var appGroupFilter: AppGroupFilter = .all
     @Published var appSearchText: String = ""
     @Published var newDevModeApp: String = ""
+    @Published var newIgnoredProcess: String = ""
 
     enum AppGroupFilter: String, CaseIterable, Identifiable {
         case all = "All"

@@ -93,6 +93,7 @@ To uninstall completely:
 You can configure thresholds, Dev Mode apps, and optional automation directly in the menu bar app's **Settings** tab, or edit `~/Library/Application Support/MacMemGuard/config.json` (run `memguardd config` to generate/view it):
 
 - `devModeApps`: App names gracefully quit when toggling Dev Mode on (and relaunched when toggling off).
+- `ignoredProcesses`: Process, app, or path substrings to completely ignore for alerts and protect from actions (useful for heavy creative/3D/dev workloads you never want MacMemGuard to alert on).
 - `protectedProcessNames`: Additional process names MacMemGuard will never offer to terminate.
 - `safeRecycleUserProcesses`: User-owned services that can be safely recycled via `SIGTERM` if bloated.
 - `orphanPatternSubstrings`: Path or name substrings used to identify detached background dev/helper processes (`PPID = 1`).
