@@ -1,0 +1,173 @@
+import Foundation
+import Testing
+@testable import MemGuardCore
+
+@Suite("MemGuardCore Tests")
+struct MemGuardCoreTests {
+    @Test("Leak slope detects steady memory growth")
+    func leakSlopeDetectsSteadyGrowth() {
+        let base = Date(timeIntervalSince1970: 1_700_000_000)
+        let points: [ProcessHistoryPoint] = (0..<9).map { step in
+            let hours = Double(step) * 0.5
+            let bytes = UInt64((500.0 + 40.0 * hours) * 1_048_576.0)
+            return ProcessHistoryPoint(timestamp: base.addingTimeInterval(hours * 3600), footprintBytes: bytes)
+        }
+        let slope = HygieneAnalyzer.estimateGrowthMBPerHour(points: points)
+        #expect(slope != nil)
+        #expect(abs((slope ?? 0) - 40.0) < 0.5)
+    }
+
+    @Test("Leak slope rejects flat or oscillating memory")
+    func leakSlopeRejectsFlatOrSpikyMemory() {
+        let base = Date(timeIntervalSince1970: 1_700_000_000)
+        let flatPoints: [ProcessHistoryPoint] = (0..<8).map { i in
+            ProcessHistoryPoint(
+                timestamp: base.addingTimeInterval(Double(i) * 900),
+                footprintBytes: UInt64((400 + (i % 2 == 0 ? 5 : -5)) * 1_048_576)
+            )
+        }
+        #expect(HygieneAnalyzer.estimateGrowthMBPerHour(points: flatPoints) == nil)
+    }
+
+    @Test("Orphan detection finds detached dev helpers and ignores LaunchAgents/apps")
+    func orphanDetectionFindsDetachedDevHelpers() {
+        let now = Date()
+        let oldStart = now.addingTimeInterval(-3 * 3600)
+        let cfg = MemGuardConfig.default
+        let analyzer = HygieneAnalyzer()
+
+        let orphanVite = ProcessSample(
+            pid: 50061,
+            ppid: 1,
+            uid: 501,
+            name: "node",
+            path: "/Users/test/app/node_modules/.bin/vite",
+            bundleName: nil,
+            groupName: "node",
+            footprintBytes: 566 * 1_048_576,
+            residentBytes: 30 * 1_048_576,
+            cpuSeconds: 40,
+            cpuPercent: 0.1,
+            idleWakeupsTotal: 10_000,
+            idleWakeupsPerSecond: 1.0,
+            startTime: oldStart,
+            isSystemOwned: false
+        )
+
+        let launchAgentProc = ProcessSample(
+            pid: 60000,
+            ppid: 1,
+            uid: 501,
+            name: "my-agent",
+            path: "/Users/test/bin/vite-managed",
+            bundleName: nil,
+            groupName: "my-agent",
+            footprintBytes: 100 * 1_048_576,
+            residentBytes: 20 * 1_048_576,
+            cpuSeconds: 5,
+            cpuPercent: 0.0,
+            idleWakeupsTotal: 100,
+            idleWakeupsPerSecond: 0.1,
+            startTime: oldStart,
+            isSystemOwned: false
+        )
+
+        let normalApp = ProcessSample(
+            pid: 117,
+            ppid: 1,
+            uid: 501,
+            name: "Google Chrome",
+            path: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            bundleName: "Google Chrome",
+            groupName: "Google Chrome",
+            footprintBytes: 400 * 1_048_576,
+            residentBytes: 300 * 1_048_576,
+            cpuSeconds: 500,
+            cpuPercent: 1.0,
+            idleWakeupsTotal: 50_000,
+            idleWakeupsPerSecond: 5.0,
+            startTime: oldStart,
+            isSystemOwned: false
+        )
+
+        let findings = analyzer.detectOrphans(
+            processes: [orphanVite, launchAgentProc, normalApp],
+            userLaunchdPids: [60000],
+            config: cfg,
+            now: now
+        )
+
+        #expect(findings.count == 1)
+        #expect(findings.first?.pid == 50061)
+    }
+
+    @Test("Sleep assertion parser catches stuck AirDrop assertion and ignores powerd")
+    func sleepAssertionParserDetectsStuckAirDrop() {
+        let sampleOutput = """
+        Listed by owning process:
+           pid 10224(sharingd): [0x0005968400019b41] 1353:33:12 PreventUserIdleSystemSleep named: "AirDrop"
+           pid 419(powerd): [0x001fb95a00019421] 12:48:57 PreventUserIdleSystemSleep named: "Powerd - Prevent sleep while display is on"
+           pid 79468(caffeinate): [0x001fc49b00019629] 00:05:56 PreventUserIdleSystemSleep named: "caffeinate command-line tool"
+        """
+        let findings = SystemProbes.parseSleepAssertions(output: sampleOutput, minDurationHours: 6.0)
+        #expect(findings.count == 1)
+        #expect(findings.first?.pid == 10224)
+        #expect(findings.first?.processName == "sharingd")
+        #expect(findings.first?.name == "AirDrop")
+        #expect((findings.first?.durationSeconds ?? 0) > 1353 * 3600)
+    }
+
+    @Test("System extensions parser counts active vs pending-uninstall extensions")
+    func systemExtensionsParserCountsPendingReboots() {
+        let output = """
+        enabled\tactive\tteamID\tbundleID (version)\tname\t[state]
+        *\t*\tUBF8T346G9\tcom.microsoft.wdav.netext (101.26102.0009)\tMicrosoft Defender Network Extension\t[activated enabled]
+        \t\tUBF8T346G9\tcom.microsoft.wdav.netext (101.26092.0009)\tMicrosoft Defender Network Extension\t[terminated waiting to uninstall on reboot]
+        \t\tUBF8T346G9\tcom.microsoft.wdav.epsext (101.26072.0017)\tMicrosoft Defender Endpoint Security Extension\t[terminated waiting to uninstall on reboot]
+        """
+        let summary = SystemProbes.parseSystemExtensions(output: output)
+        #expect(summary.activeCount == 1)
+        #expect(summary.pendingUninstallCount == 2)
+    }
+
+    @Test("Protected blocklist refuses system and MDM security daemons")
+    func protectedBlocklistRefusesSystemAndSecurityDaemons() {
+        let engine = ActionEngine()
+        let cfg = MemGuardConfig.default
+        #expect(engine.isProtected(processName: "WindowServer", config: cfg))
+        #expect(engine.isProtected(processName: "loginwindow", config: cfg))
+        #expect(engine.isProtected(processName: "wdavdaemon", config: cfg))
+        #expect(engine.isProtected(processName: "epsext", config: cfg))
+        #expect(!engine.isProtected(processName: "demo-bridge", config: cfg))
+    }
+
+    @Test("Memory pressure heuristic computes warning state and free percent")
+    func memoryPressureCalculation() {
+        let mem = SystemMemorySnapshot(
+            timestamp: Date(),
+            totalBytes: 24 * 1_073_741_824,
+            pageSize: 16_384,
+            freeBytes: 1 * 1_073_741_824,
+            activeBytes: 10 * 1_073_741_824,
+            inactiveBytes: 3 * 1_073_741_824,
+            wiredBytes: 4 * 1_073_741_824,
+            compressedBytes: 6 * 1_073_741_824,
+            compressedUncompressedBytes: 12 * 1_073_741_824,
+            speculativeBytes: 0,
+            purgeableBytes: 0,
+            swapTotalBytes: 3 * 1_073_741_824,
+            swapUsedBytes: 2 * 1_073_741_824,
+            compressions: 0,
+            decompressions: 0,
+            swapins: 0,
+            swapouts: 0,
+            uptimeSeconds: 20 * 86_400,
+            loadAverage1m: 1.2,
+            loadAverage5m: 1.5,
+            loadAverage15m: 1.8,
+            kernelPressure: .normal
+        )
+        #expect(mem.effectivePressure == .warning)
+        #expect(mem.freePercent == 16)
+    }
+}
